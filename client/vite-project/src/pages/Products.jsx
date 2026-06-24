@@ -6,12 +6,10 @@ const Products = () => {
   const { user } = useContext(AuthContext);
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [quantities, setQuantities] = useState({}); // productId -> quantity to order
+  const [quantities, setQuantities] = useState({});
   const [message, setMessage] = useState({ text: '', type: '', id: null });
 
-  useEffect(() => {
-    fetchProducts();
-  }, []);
+  useEffect(() => { fetchProducts(); }, []);
 
   const fetchProducts = async () => {
     setLoading(true);
@@ -19,11 +17,8 @@ const Products = () => {
       const res = await API.get('/products');
       if (res.data.success) {
         setProducts(res.data.data);
-        // Initialize default ordering quantity as 1
         const qtyMap = {};
-        res.data.data.forEach(p => {
-          qtyMap[p._id] = 1;
-        });
+        res.data.data.forEach(p => { qtyMap[p._id] = 1; });
         setQuantities(qtyMap);
       }
     } catch (err) {
@@ -33,139 +28,142 @@ const Products = () => {
   };
 
   const handleQuantityChange = (productId, val) => {
-    setQuantities(prev => ({
-      ...prev,
-      [productId]: Math.max(1, Number(val))
-    }));
+    setQuantities(prev => ({ ...prev, [productId]: Math.max(1, Number(val)) }));
   };
 
   const handleOrder = async (productId) => {
     setMessage({ text: '', type: '', id: null });
     const qty = quantities[productId] || 1;
-
     try {
       const res = await API.post('/orders', {
         products: [{ productId, quantity: qty }]
       });
-
       if (res.data.success) {
-        setMessage({
-          text: 'Order placed successfully!',
-          type: 'success',
-          id: productId
-        });
-        // Refresh products to show updated stock
+        setMessage({ text: 'Order placed successfully!', type: 'success', id: productId });
         fetchProducts();
       }
     } catch (err) {
       setMessage({
-        text: err.response?.data?.message || 'Failed to place order',
-        type: 'error',
-        id: productId
+        text: err.response?.data?.message || 'Failed to place order.',
+        type: 'error', id: productId
       });
     }
   };
 
   const handleDelete = async (productId) => {
-    if (!window.confirm('Are you sure you want to delete this product?')) return;
+    if (!window.confirm('Delete this product? This cannot be undone.')) return;
     setMessage({ text: '', type: '', id: null });
-
     try {
       const res = await API.delete(`/products/${productId}`);
       if (res.data.success) {
-        setMessage({
-          text: 'Product deleted successfully!',
-          type: 'success',
-          id: productId
-        });
+        setMessage({ text: 'Product removed from catalog.', type: 'success', id: productId });
         fetchProducts();
       }
     } catch (err) {
       setMessage({
-        text: err.response?.data?.message || 'Failed to delete product',
-        type: 'error',
-        id: productId
+        text: err.response?.data?.message || 'Failed to delete product.',
+        type: 'error', id: productId
       });
     }
   };
 
+  const typeLabel = { milk: '🥛 Milk', curd: '🫙 Curd', ghee: '🧈 Ghee' };
+
   if (loading) {
-    return <div style={{ textAlign: 'center', padding: '50px' }}>Loading products...</div>;
+    return (
+      <div className="loading-state">
+        <span>Loading products…</span>
+      </div>
+    );
   }
 
   return (
-    <div style={{ maxWidth: '900px', margin: '0 auto', padding: '20px' }}>
-      <h2>Dairy Store Catalog</h2>
+    <div>
+      <div className="page-header">
+        <h1 className="page-title">
+          {user?.role === 'farmer' ? 'Product Catalog' : 'Dairy Store'}
+        </h1>
+        <p className="page-subtitle">
+          {user?.role === 'farmer'
+            ? `${products.length} product${products.length !== 1 ? 's' : ''} listed — manage your inventory`
+            : 'Fresh dairy products, sourced directly from farms'}
+        </p>
+      </div>
+
       {products.length === 0 ? (
-        <p>No products available at the moment. Please check back later!</p>
+        <div className="empty-state">
+          <div className="empty-state-icon">🫙</div>
+          <h3>No products available</h3>
+          <p>Check back later or ask a farmer to add products.</p>
+        </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: '20px' }}>
+        <div className="product-grid">
           {products.map((product) => (
-            <div key={product._id} style={{ border: '1px solid #ddd', borderRadius: '8px', padding: '15px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-              <div>
-                {product.image && (
-                  <img
-                    src={product.image}
-                    alt={product.name}
-                    style={{ width: '100%', height: '150px', objectFit: 'cover', borderRadius: '4px', marginBottom: '10px' }}
-                  />
+            <div key={product._id} className="product-card">
+              {product.image
+                ? <img className="product-img" src={product.image} alt={product.name} />
+                : <div className="product-img-placeholder">
+                    {typeLabel[product.type]?.charAt(0) || '🥛'}
+                  </div>
+              }
+
+              <div className="product-body">
+                <div className="flex-between mb-4">
+                  <span className="badge badge-green">
+                    {typeLabel[product.type] || product.type}
+                  </span>
+                  {product.stock <= 5 && product.stock > 0 && (
+                    <span className="badge badge-amber">Low stock</span>
+                  )}
+                  {product.stock === 0 && (
+                    <span className="badge badge-red">Out of stock</span>
+                  )}
+                </div>
+
+                <div className="product-name mt-8">{product.name}</div>
+                <div className="product-meta">{product.quantity}</div>
+                <div className="product-price mt-8">Rs. {product.price}</div>
+
+                {product.stock > 0 && (
+                  <div className="product-meta mt-4" style={{ fontSize: '12px' }}>
+                    {product.stock} units available
+                  </div>
                 )}
-                <h3 style={{ margin: '5px 0' }}>{product.name}</h3>
-                <span style={{ fontSize: '12px', padding: '2px 8px', backgroundColor: '#e2f0d9', borderRadius: '10px', color: '#385723', textTransform: 'capitalize' }}>
-                  {product.type}
-                </span>
-                <p style={{ margin: '10px 0 5px 0' }}><strong>Price:</strong> Rs. {product.price}</p>
-                <p style={{ margin: '5px 0' }}><strong>Size/Unit:</strong> {product.quantity}</p>
-                <p style={{ margin: '5px 0' }}><strong>Stock:</strong> {product.stock > 0 ? product.stock : <span style={{ color: 'red' }}>Out of stock</span>}</p>
+
+                {/* Per-card message */}
+                {message.id === product._id && (
+                  <div className={`alert ${message.type === 'success' ? 'alert-success' : 'alert-error'} mt-8`}
+                    style={{ fontSize: '12.5px', padding: '7px 10px' }}>
+                    {message.text}
+                  </div>
+                )}
               </div>
 
-              <div style={{ marginTop: '15px', paddingTop: '10px', borderTop: '1px solid #eee' }}>
-                {message.id === product._id && (
-                  <p style={{ color: message.type === 'success' ? 'green' : 'red', fontSize: '14px', margin: '0 0 10px 0' }}>
-                    {message.text}
-                  </p>
-                )}
-
+              <div className="product-footer">
                 {user?.role === 'farmer' ? (
                   <button
+                    className="btn btn-danger btn-full btn-sm"
                     onClick={() => handleDelete(product._id)}
-                    style={{
-                      width: '100%',
-                      padding: '8px',
-                      backgroundColor: '#ff4d4d',
-                      color: 'white',
-                      border: 'none',
-                      borderRadius: '4px',
-                      cursor: 'pointer'
-                    }}
                   >
-                    Delete Product
+                    Remove Product
                   </button>
                 ) : (
-                  <div style={{ display: 'flex', gap: '10px' }}>
+                  <div className="qty-row">
                     <input
+                      className="qty-input"
                       type="number"
                       min="1"
                       max={product.stock}
                       value={quantities[product._id] || 1}
                       onChange={(e) => handleQuantityChange(product._id, e.target.value)}
                       disabled={product.stock === 0}
-                      style={{ width: '50px', padding: '5px' }}
                     />
                     <button
+                      className={`btn btn-full btn-sm ${product.stock > 0 ? 'btn-amber' : 'btn-ghost'}`}
                       onClick={() => handleOrder(product._id)}
                       disabled={product.stock === 0}
-                      style={{
-                        flex: 1,
-                        padding: '8px',
-                        backgroundColor: product.stock > 0 ? '#4CAF50' : '#ccc',
-                        color: 'white',
-                        border: 'none',
-                        borderRadius: '4px',
-                        cursor: product.stock > 0 ? 'pointer' : 'default'
-                      }}
                     >
-                      {product.stock > 0 ? 'Order Now' : 'Out of Stock'}
+                      {product.stock > 0 ? 'Order Now' : 'Unavailable'}
                     </button>
                   </div>
                 )}

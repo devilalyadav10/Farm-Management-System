@@ -1,41 +1,33 @@
 const Order = require('../models/Order');
 const Product = require('../models/Product');
 
-// @desc    Create a new order
-// @route   POST /api/orders
-// @access  Private
+// POST /api/orders — customer places an order
 const createOrder = async (req, res, next) => {
   try {
     const { products } = req.body;
 
     if (!products || products.length === 0) {
-      res.status(400);
-      throw new Error('No products in order');
+      return res.status(400).json({ success: false, message: 'No products in order' });
     }
 
     let totalPrice = 0;
     const orderItems = [];
 
-    // Verify stock and calculate total price
     for (const item of products) {
       const dbProduct = await Product.findById(item.productId);
 
       if (!dbProduct) {
-        res.status(404);
-        throw new Error(`Product not found with id: ${item.productId}`);
+        return res.status(404).json({ success: false, message: `Product not found: ${item.productId}` });
       }
 
       if (dbProduct.stock < item.quantity) {
-        res.status(400);
-        throw new Error(`Insufficient stock for product: ${dbProduct.name}. Available: ${dbProduct.stock}`);
+        return res.status(400).json({ success: false, message: `Not enough stock for: ${dbProduct.name}. Available: ${dbProduct.stock}` });
       }
 
-      // Deduct stock
       dbProduct.stock -= item.quantity;
       await dbProduct.save();
 
       totalPrice += dbProduct.price * item.quantity;
-
       orderItems.push({
         productId: dbProduct._id,
         name: dbProduct.name,
@@ -51,32 +43,57 @@ const createOrder = async (req, res, next) => {
       status: 'pending'
     });
 
-    res.status(201).json({
-      success: true,
-      data: order
-    });
+    res.status(201).json({ success: true, data: order });
   } catch (error) {
     next(error);
   }
 };
 
-// @desc    Get logged in user orders
-// @route   GET /api/orders
-// @access  Private
+// GET /api/orders — customer sees their own orders only
 const getUserOrders = async (req, res, next) => {
   try {
     const orders = await Order.find({ userId: req.user._id }).sort({ createdAt: -1 });
-    res.status(200).json({
-      success: true,
-      count: orders.length,
-      data: orders
-    });
+    res.status(200).json({ success: true, count: orders.length, data: orders });
   } catch (error) {
     next(error);
   }
 };
 
-module.exports = {
-  createOrder,
-  getUserOrders
+// GET /api/orders/all — farmer sees every customer's orders
+const getAllOrders = async (req, res, next) => {
+  try {
+    const orders = await Order.find()
+      .populate('userId', 'name email')
+      .sort({ createdAt: -1 });
+    res.status(200).json({ success: true, count: orders.length, data: orders });
+  } catch (error) {
+    next(error);
+  }
 };
+
+// PUT /api/orders/:id/status — farmer updates order status
+const updateOrderStatus = async (req, res, next) => {
+  try {
+    const { status } = req.body;
+
+    if (!['pending', 'processing', 'completed', 'cancelled'].includes(status)) {
+      return res.status(400).json({ success: false, message: 'Invalid status value' });
+    }
+
+    const order = await Order.findByIdAndUpdate(
+      req.params.id,
+      { status },
+      { new: true }
+    ).populate('userId', 'name email');
+
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'Order not found' });
+    }
+
+    res.status(200).json({ success: true, data: order });
+  } catch (error) {
+    next(error);
+  }
+};
+
+module.exports = { createOrder, getUserOrders, getAllOrders, updateOrderStatus };

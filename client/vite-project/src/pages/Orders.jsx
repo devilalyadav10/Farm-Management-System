@@ -1,60 +1,176 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
+import { AuthContext } from '../context/AuthContext';
 import API from '../services/api';
 
+const statusConfig = {
+  pending: { label: 'Pending', className: 'badge-amber' },
+  processing: { label: 'Processing', className: 'badge-blue' },
+  completed: { label: 'Completed', className: 'badge-green' },
+  cancelled: { label: 'Cancelled', className: 'badge-red' },
+};
+
 const Orders = () => {
+  const { user } = useContext(AuthContext);
+  const isFarmer = user?.role === 'farmer';
+
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [updatingId, setUpdatingId] = useState(null);
+  const [error, setError] = useState('');
 
-  useEffect(() => {
-    fetchOrders();
-  }, []);
+  useEffect(() => { fetchOrders(); }, []);
 
   const fetchOrders = async () => {
     setLoading(true);
+    setError('');
     try {
-      const res = await API.get('/orders');
-      if (res.data.success) {
-        setOrders(res.data.data);
-      }
+      // farmer → GET /api/orders/all   (every customer's orders)
+      // customer → GET /api/orders     (their own orders only)
+      const endpoint = isFarmer ? '/orders/all' : '/orders';
+      const res = await API.get(endpoint);
+      if (res.data.success) setOrders(res.data.data);
     } catch (err) {
-      console.error('Error fetching orders:', err);
+      console.error('Fetch orders error:', err);
+      setError('Failed to load orders. Please refresh the page.');
     }
     setLoading(false);
   };
 
-  if (loading) {
-    return <div style={{ textAlign: 'center', padding: '50px' }}>Loading orders...</div>;
-  }
+  const handleStatusChange = async (orderId, newStatus) => {
+    setUpdatingId(orderId);
+    try {
+      const res = await API.put(`/orders/${orderId}/status`, { status: newStatus });
+      if (res.data.success) {
+        setOrders(prev =>
+          prev.map(o => o._id === orderId ? { ...o, status: newStatus } : o)
+        );
+      }
+    } catch (err) {
+      console.error('Status update error:', err);
+      alert('Could not update order status. Please try again.');
+    }
+    setUpdatingId(null);
+  };
+
+  if (loading) return <div className="loading-state">Loading orders…</div>;
+
+  const getStatus = (s) => statusConfig[s] || { label: s, className: 'badge-blue' };
 
   return (
-    <div style={{ maxWidth: '800px', margin: '0 auto', padding: '20px' }}>
-      <h2>My Order History</h2>
+    <div>
+      <div className="page-header">
+        <h1 className="page-title">
+          {isFarmer ? 'All Customer Orders' : 'My Orders'}
+        </h1>
+        <p className="page-subtitle">
+          {orders.length > 0
+            ? `${orders.length} order${orders.length !== 1 ? 's' : ''} found`
+            : 'No orders yet'}
+        </p>
+      </div>
+
+      {error && (
+        <div className="alert alert-error" style={{ marginBottom: '16px' }}>{error}</div>
+      )}
+
       {orders.length === 0 ? (
-        <p>You haven't placed any orders yet.</p>
+        <div className="empty-state">
+          <div className="empty-state-icon">📋</div>
+          <h3>{isFarmer ? 'No customer orders yet' : 'No orders yet'}</h3>
+          <p>{isFarmer ? 'Orders placed by customers will appear here.' : 'Head to the store to place your first order.'}</p>
+        </div>
       ) : (
         <div>
-          {orders.map((order) => (
-            <div key={order._id} style={{ border: '1px solid #ccc', borderRadius: '8px', padding: '15px', marginBottom: '15px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #eee', paddingBottom: '10px', marginBottom: '10px' }}>
-                <span><strong>Order ID:</strong> {order._id}</span>
-                <span><strong>Date:</strong> {new Date(order.createdAt).toLocaleDateString()}</span>
+          {orders.map((order) => {
+            const s = getStatus(order.status);
+            return (
+              <div key={order._id} className="order-card">
+
+                {/* Header */}
+                <div className="order-header">
+                  <div>
+                    {/* Farmer sees customer name + email */}
+                    {isFarmer && order.userId && (
+                      <div style={{
+                        fontSize: '13px',
+                        fontWeight: '600',
+                        color: 'var(--green-700)',
+                        marginBottom: '6px'
+                      }}>
+                        👤 {order.userId.name}
+                        <span style={{ fontWeight: '400', color: 'var(--slate-500)', marginLeft: '8px' }}>
+                          {order.userId.email}
+                        </span>
+                      </div>
+                    )}
+                    <div className="section-label" style={{ marginBottom: '3px' }}>Order ID</div>
+                    <div className="order-id">{order._id}</div>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                    <div className="order-date">
+                      {new Date(order.createdAt).toLocaleDateString('en-NP', {
+                        year: 'numeric', month: 'short', day: 'numeric'
+                      })}
+                    </div>
+                    <span className={`badge ${s.className}`}>{s.label}</span>
+                  </div>
+                </div>
+
+                {/* Items */}
+                <div className="order-body">
+                  <div className="section-label" style={{ marginBottom: '10px' }}>Items ordered</div>
+                  <ul className="order-items">
+                    {order.products.map((item, idx) => (
+                      <li key={idx} className="order-item">
+                        <span>
+                          {item.name}
+                          <span style={{ color: 'var(--slate-500)' }}> × {item.quantity}</span>
+                        </span>
+                        <span style={{ fontWeight: '600' }}>Rs. {item.price * item.quantity}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                {/* Footer */}
+                <div className="order-footer">
+                  <span style={{ fontSize: '13px', color: 'var(--slate-500)' }}>
+                    {order.products.reduce((acc, i) => acc + i.quantity, 0)} item(s)
+                  </span>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+
+                    {/* Farmer: status change dropdown */}
+                    {isFarmer && (
+                      <select
+                        value={order.status}
+                        disabled={updatingId === order._id}
+                        onChange={(e) => handleStatusChange(order._id, e.target.value)}
+                        style={{
+                          fontSize: '13px',
+                          padding: '5px 10px',
+                          borderRadius: '6px',
+                          border: '1px solid #ccc',
+                          cursor: updatingId === order._id ? 'not-allowed' : 'pointer',
+                          background: '#fff',
+                          opacity: updatingId === order._id ? 0.5 : 1
+                        }}
+                      >
+                        <option value="pending">Pending</option>
+                        <option value="processing">Processing</option>
+                        <option value="completed">Completed</option>
+                        <option value="cancelled">Cancelled</option>
+                      </select>
+                    )}
+
+                    <div className="order-total">Total: Rs. {order.totalPrice}</div>
+                  </div>
+                </div>
+
               </div>
-              <div>
-                <h4>Items Ordered:</h4>
-                <ul style={{ paddingLeft: '20px' }}>
-                  {order.products.map((item, idx) => (
-                    <li key={idx}>
-                      {item.name} - {item.quantity} x Rs. {item.price} (Rs. {item.price * item.quantity})
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid #eee', paddingTop: '10px', marginTop: '10px' }}>
-                <span><strong>Status:</strong> <span style={{ textTransform: 'capitalize', color: order.status === 'completed' ? 'green' : 'orange', fontWeight: 'bold' }}>{order.status}</span></span>
-                <span><strong>Total Price:</strong> Rs. {order.totalPrice}</span>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

@@ -1,4 +1,5 @@
 import { useContext, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import API from '../services/api';
 
@@ -12,6 +13,7 @@ const Dashboard = () => {
   const [stock, setStock] = useState('');
   const [image, setImage] = useState('');
   const [message, setMessage] = useState({ text: '', type: '' });
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (user && user.role === 'farmer') {
@@ -25,10 +27,7 @@ const Dashboard = () => {
       if (res.data.success) {
         const products = res.data.data;
         const lowStock = products.filter(p => p.stock <= 5).length;
-        setStats({
-          productsCount: products.length,
-          lowStockCount: lowStock
-        });
+        setStats({ productsCount: products.length, lowStockCount: lowStock });
       }
     } catch (err) {
       console.error('Error fetching stats:', err);
@@ -38,11 +37,11 @@ const Dashboard = () => {
   const handleAddProduct = async (e) => {
     e.preventDefault();
     setMessage({ text: '', type: '' });
+    setSubmitting(true);
 
     try {
       const res = await API.post('/products', {
-        name,
-        type,
+        name, type,
         price: Number(price),
         quantity,
         stock: Number(stock),
@@ -50,145 +49,155 @@ const Dashboard = () => {
       });
 
       if (res.data.success) {
-        setMessage({ text: 'Product added successfully!', type: 'success' });
-        // Reset form
-        setName('');
-        setPrice('');
-        setQuantity('');
-        setStock('');
-        setImage('');
+        setMessage({ text: 'Product added to catalog successfully.', type: 'success' });
+        setName(''); setPrice(''); setQuantity(''); setStock(''); setImage('');
         fetchStats();
       }
     } catch (err) {
       setMessage({
-        text: err.response?.data?.message || 'Failed to add product',
+        text: err.response?.data?.message || 'Failed to add product. Please try again.',
         type: 'error'
       });
     }
+    setSubmitting(false);
   };
 
+  const typeEmoji = { milk: '🥛', curd: '🫙', ghee: '🧈' };
+
   return (
-    <div style={{ maxWidth: '800px', margin: '0 auto', padding: '20px' }}>
-      <h1>Dashboard</h1>
-      <div style={{ padding: '15px', backgroundColor: '#e2f0d9', borderRadius: '4px', marginBottom: '20px' }}>
-        <h3>Welcome, {user?.name}!</h3>
-        <p>You are logged in as a <strong>{user?.role}</strong>.</p>
+    <div>
+      {/* Page Header */}
+      <div className="page-header">
+        <h1 className="page-title">Dashboard</h1>
+<p className="page-subtitle">
+  {user?.role === 'admin'
+    ? 'Manage your dairy product inventory'
+    : 'Welcome back — here’s what’s available for you'}
+</p>
       </div>
 
+      {/* Welcome Banner */}
+      <div className="welcome-banner">
+        <h2>Good day, {user?.name} 👋</h2>
+        <p>
+          You're signed in as a <strong>{user?.role}</strong>.
+          {user?.role === 'farmer'
+            ? ' Use this panel to manage your products and monitor inventory.'
+            : ' Browse the catalog or check your order history below.'}
+        </p>
+      </div>
+
+      {/* ── FARMER VIEW ── */}
       {user?.role === 'farmer' ? (
-        <div>
-          <h2>Farmer Management Panel</h2>
-          <div style={{ display: 'flex', gap: '20px', marginBottom: '30px' }}>
-            <div style={{ flex: 1, padding: '20px', border: '1px solid #ccc', borderRadius: '8px', textAlign: 'center' }}>
-              <h4>Total Products</h4>
-              <p style={{ fontSize: '24px', fontWeight: 'bold', margin: '10px 0' }}>{stats.productsCount}</p>
+        <>
+          {/* Stats Row */}
+          <div className="grid-2 mb-24">
+            <div className="stat-card">
+              <div className="stat-number">{stats.productsCount}</div>
+              <div className="stat-label">Total Products Listed</div>
             </div>
-            <div style={{ flex: 1, padding: '20px', border: '1px solid #ccc', borderRadius: '8px', textAlign: 'center', backgroundColor: stats.lowStockCount > 0 ? '#fce4d6' : 'white' }}>
-              <h4>Low Stock Alert (≤ 5)</h4>
-              <p style={{ fontSize: '24px', fontWeight: 'bold', margin: '10px 0', color: stats.lowStockCount > 0 ? 'red' : 'black' }}>{stats.lowStockCount}</p>
+            <div className={`stat-card ${stats.lowStockCount > 0 ? 'danger' : ''}`}>
+              <div className={`stat-number ${stats.lowStockCount > 0 ? 'red' : ''}`}>
+                {stats.lowStockCount}
+              </div>
+              <div className="stat-label">
+                {stats.lowStockCount > 0 ? '⚠ Low Stock Alert (≤ 5 units)' : 'Low Stock Items'}
+              </div>
             </div>
           </div>
 
-          <div style={{ padding: '20px', border: '1px solid #ccc', borderRadius: '8px' }}>
-            <h3>Add New Dairy Product</h3>
+          {/* Add Product Form */}
+          <div className="card">
+            <h2 style={{ fontFamily: 'Playfair Display, serif', fontSize: '18px', fontWeight: '700', marginBottom: '4px', color: 'var(--slate-900)' }}>
+              Add New Product
+            </h2>
+            <p style={{ fontSize: '13px', color: 'var(--slate-500)', marginBottom: '20px' }}>
+              Fill in the details below to list a new dairy product in the store.
+            </p>
+
             {message.text && (
-              <p style={{ color: message.type === 'success' ? 'green' : 'red', fontWeight: 'bold' }}>
+              <div className={`alert ${message.type === 'success' ? 'alert-success' : 'alert-error'} mb-16`}>
                 {message.text}
-              </p>
+              </div>
             )}
+
             <form onSubmit={handleAddProduct}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px', marginBottom: '15px' }}>
-                <div>
-                  <label style={{ display: 'block', marginBottom: '5px' }}>Product Name</label>
-                  <input
-                    type="text"
-                    value={name}
+              <div className="grid-2" style={{ marginBottom: '16px' }}>
+                <div className="form-group">
+                  <label className="form-label">Product Name</label>
+                  <input className="form-input" type="text" value={name}
                     onChange={(e) => setName(e.target.value)}
-                    required
-                    placeholder="e.g. Fresh Cow Milk"
-                    style={{ width: '100%', padding: '8px', boxSizing: 'border-box' }}
-                  />
+                    required placeholder="e.g. Fresh Cow Milk" />
                 </div>
-                <div>
-                  <label style={{ display: 'block', marginBottom: '5px' }}>Type</label>
-                  <select
-                    value={type}
-                    onChange={(e) => setType(e.target.value)}
-                    style={{ width: '100%', padding: '8px', boxSizing: 'border-box' }}
-                  >
-                    <option value="milk">Milk</option>
-                    <option value="curd">Curd</option>
-                    <option value="ghee">Ghee</option>
+                <div className="form-group">
+                  <label className="form-label">Product Type</label>
+                  <select className="form-select" value={type}
+                    onChange={(e) => setType(e.target.value)}>
+                    <option value="milk">🥛 Milk</option>
+                    <option value="curd">🫙 Curd</option>
+                    <option value="ghee">🧈 Ghee</option>
                   </select>
                 </div>
-                <div>
-                  <label style={{ display: 'block', marginBottom: '5px' }}>Price (Rs.)</label>
-                  <input
-                    type="number"
-                    value={price}
+                <div className="form-group">
+                  <label className="form-label">Price (Rs.)</label>
+                  <input className="form-input" type="number" value={price}
                     onChange={(e) => setPrice(e.target.value)}
-                    required
-                    min="1"
-                    placeholder="e.g. 120"
-                    style={{ width: '100%', padding: '8px', boxSizing: 'border-box' }}
-                  />
+                    required min="1" placeholder="120" />
                 </div>
-                <div>
-                  <label style={{ display: 'block', marginBottom: '5px' }}>Quantity / Unit</label>
-                  <input
-                    type="text"
-                    value={quantity}
+                <div className="form-group">
+                  <label className="form-label">Quantity / Unit</label>
+                  <input className="form-input" type="text" value={quantity}
                     onChange={(e) => setQuantity(e.target.value)}
-                    required
-                    placeholder="e.g. 1 Litre or 500g"
-                    style={{ width: '100%', padding: '8px', boxSizing: 'border-box' }}
-                  />
+                    required placeholder="e.g. 1 Litre or 500g" />
                 </div>
-                <div>
-                  <label style={{ display: 'block', marginBottom: '5px' }}>Stock Count</label>
-                  <input
-                    type="number"
-                    value={stock}
+                <div className="form-group">
+                  <label className="form-label">Stock Count</label>
+                  <input className="form-input" type="number" value={stock}
                     onChange={(e) => setStock(e.target.value)}
-                    required
-                    min="0"
-                    placeholder="e.g. 50"
-                    style={{ width: '100%', padding: '8px', boxSizing: 'border-box' }}
-                  />
+                    required min="0" placeholder="50" />
                 </div>
-                <div>
-                  <label style={{ display: 'block', marginBottom: '5px' }}>Image URL (Optional)</label>
-                  <input
-                    type="text"
-                    value={image}
+                <div className="form-group">
+                  <label className="form-label">
+                    Image URL <span style={{ color: 'var(--slate-500)', fontWeight: 400 }}>(optional)</span>
+                  </label>
+                  <input className="form-input" type="text" value={image}
                     onChange={(e) => setImage(e.target.value)}
-                    placeholder="e.g. https://example.com/image.jpg"
-                    style={{ width: '100%', padding: '8px', boxSizing: 'border-box' }}
-                  />
+                    placeholder="https://example.com/image.jpg" />
                 </div>
               </div>
-              <button
-                type="submit"
-                style={{ padding: '10px 20px', backgroundColor: '#4CAF50', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
-              >
-                Add Product
+
+              <button type="submit" className="btn btn-primary" disabled={submitting}>
+                {submitting ? 'Adding…' : '+ Add Product'}
               </button>
             </form>
           </div>
-        </div>
+        </>
       ) : (
-        <div>
-          <h2>Customer Dashboard</h2>
-          <p>Browse dairy products in the store and track your orders seamlessly.</p>
-          <div style={{ display: 'flex', gap: '20px', marginTop: '20px' }}>
-            <div style={{ flex: 1, padding: '20px', border: '1px solid #ccc', borderRadius: '8px' }}>
-              <h4>Quick Links</h4>
-              <ul>
-                <li>Browse and purchase items: <a href="/products">Store Catalog</a></li>
-                <li>Review status of your orders: <a href="/orders">My Orders</a></li>
-              </ul>
+        /* ── CUSTOMER VIEW ── */
+        <div className="grid-2">
+          <Link to="/products" style={{ textDecoration: 'none' }}>
+            <div className="card" style={{ cursor: 'pointer', transition: 'box-shadow 0.2s', borderLeft: '4px solid var(--green-700)' }}>
+              <div style={{ fontSize: '28px', marginBottom: '10px' }}>🛒</div>
+              <h3 style={{ fontSize: '15px', fontWeight: '700', color: 'var(--slate-900)', marginBottom: '4px' }}>
+                Browse Store
+              </h3>
+              <p style={{ fontSize: '13px', color: 'var(--slate-500)' }}>
+                Explore fresh dairy products and place an order.
+              </p>
             </div>
-          </div>
+          </Link>
+
+          <Link to="/orders" style={{ textDecoration: 'none' }}>
+            <div className="card" style={{ cursor: 'pointer', transition: 'box-shadow 0.2s', borderLeft: '4px solid var(--amber)' }}>
+              <div style={{ fontSize: '28px', marginBottom: '10px' }}>📋</div>
+              <h3 style={{ fontSize: '15px', fontWeight: '700', color: 'var(--slate-900)', marginBottom: '4px' }}>
+                My Orders
+              </h3>
+              <p style={{ fontSize: '13px', color: 'var(--slate-500)' }}>
+                View your order history and track delivery status.
+              </p>
+            </div>
+          </Link>
         </div>
       )}
     </div>

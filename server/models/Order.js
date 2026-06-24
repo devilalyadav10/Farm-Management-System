@@ -15,7 +15,7 @@ const orderSchema = new mongoose.Schema({
       },
       name: String,
       price: Number,
-      quantity: Number // number of units ordered
+      quantity: Number
     }
   ],
   totalPrice: {
@@ -24,7 +24,7 @@ const orderSchema = new mongoose.Schema({
   },
   status: {
     type: String,
-    enum: ['pending', 'completed', 'cancelled'],
+    enum: ['pending', 'processing', 'completed', 'cancelled'],
     default: 'pending'
   }
 }, {
